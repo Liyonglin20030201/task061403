@@ -141,3 +141,16 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+
+# Electron build output
+dist-electron/
+
+# SQLite database files
+*.db
+*.db-wal
+*.db-shm
+data/
+
+# OS files
+.DS_Store
+Thumbs.db
