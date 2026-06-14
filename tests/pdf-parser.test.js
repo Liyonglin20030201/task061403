@@ -1,4 +1,3 @@
-const { describe, it, expect } = require('vitest')
 const path = require('path')
 
 // Mock pdf-parse

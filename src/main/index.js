@@ -56,6 +56,10 @@ function registerIpcHandlers() {
   require('./ipc/notes')
   require('./ipc/search')
   require('./ipc/sync')
+  require('./ipc/citation')
+  require('./ipc/reading-progress')
+  require('./ipc/recommendation')
+  require('./ipc/folder-sync')
 }
 
 module.exports = { mainWindow }

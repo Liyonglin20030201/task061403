@@ -50,6 +50,10 @@ function initialize() {
   })
 
   transaction()
+
+  const migrations = require('./migrations')
+  migrations.run(conn)
+
   verifyIntegrity()
   return conn
 }

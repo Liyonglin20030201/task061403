@@ -6,6 +6,9 @@
       <div class="meta-info">
         <el-tag v-if="paper?.year">{{ paper.year }}</el-tag>
         <span v-if="paper?.authors">{{ formatAuthors(paper.authors) }}</span>
+        <el-tag v-if="readingProgress.percentage > 0" type="success" size="small">
+          {{ readingProgress.percentage }}% 已读
+        </el-tag>
       </div>
     </div>
 
@@ -27,6 +30,7 @@
               :ref="el => setCanvasRef(page.num, el)"
               class="pdf-canvas"
             ></canvas>
+            <div class="page-status-indicator" :class="getPageStatus(page.num)"></div>
           </div>
         </div>
 
@@ -45,31 +49,79 @@
         </div>
       </el-main>
 
-      <el-aside width="350px" class="notes-panel">
-        <h4>笔记批注</h4>
-        <el-input
-          v-model="newNote"
-          type="textarea"
-          :rows="4"
-          placeholder="在此添加笔记 (支持 Markdown)"
-        />
-        <el-button type="primary" size="small" @click="saveNote" style="margin-top: 8px">
-          保存笔记
-        </el-button>
-
-        <el-divider />
-
-        <div class="notes-list">
-          <div v-for="note in notes" :key="note.id" class="note-item">
-            <div class="note-meta">
-              <span v-if="note.page_number">第 {{ note.page_number }} 页</span>
-              <span>{{ note.created_at }}</span>
-              <el-button text size="small" type="danger" @click="deleteNote(note.id)">删除</el-button>
+      <el-aside width="380px" class="side-panel">
+        <el-tabs v-model="activeTab">
+          <el-tab-pane label="笔记" name="notes">
+            <el-input
+              v-model="newNote"
+              type="textarea"
+              :rows="4"
+              placeholder="在此添加笔记 (支持 Markdown)"
+            />
+            <el-button type="primary" size="small" @click="saveNote" style="margin-top: 8px">
+              保存笔记
+            </el-button>
+            <el-divider />
+            <div class="notes-list">
+              <div v-for="note in notes" :key="note.id" class="note-item">
+                <div class="note-meta">
+                  <span v-if="note.page_number">第 {{ note.page_number }} 页</span>
+                  <span>{{ note.created_at }}</span>
+                  <el-button text size="small" type="danger" @click="deleteNote(note.id)">删除</el-button>
+                </div>
+                <div class="note-content">{{ note.content }}</div>
+              </div>
+              <el-empty v-if="notes.length === 0" description="暂无笔记" />
             </div>
-            <div class="note-content">{{ note.content }}</div>
-          </div>
-          <el-empty v-if="notes.length === 0" description="暂无笔记" />
-        </div>
+          </el-tab-pane>
+
+          <el-tab-pane label="高亮" name="highlights">
+            <div class="highlight-toolbar">
+              <span>选中文本后点击高亮：</span>
+              <div class="color-picker">
+                <div v-for="color in highlightColors" :key="color" class="color-dot" :style="{ background: color }" :class="{ active: selectedColor === color }" @click="selectedColor = color"></div>
+              </div>
+              <el-button type="warning" size="small" @click="addHighlight" :disabled="!selectedText">添加高亮</el-button>
+            </div>
+            <el-divider />
+            <div class="highlights-list">
+              <div v-for="hl in highlights" :key="hl.id" class="highlight-item" @click="goToPage(hl.page_number)">
+                <div class="hl-color-bar" :style="{ background: hl.color }"></div>
+                <div class="hl-content">
+                  <div class="hl-text">{{ hl.text }}</div>
+                  <div class="hl-meta">
+                    第 {{ hl.page_number }} 页
+                    <el-button text size="small" type="danger" @click.stop="deleteHighlight(hl.id)">删除</el-button>
+                  </div>
+                  <div v-if="hl.note" class="hl-note">{{ hl.note }}</div>
+                </div>
+              </div>
+              <el-empty v-if="highlights.length === 0" description="暂无高亮" />
+            </div>
+            <el-button v-if="highlights.length > 0" text size="small" @click="exportHighlights" style="margin-top: 8px">导出高亮笔记</el-button>
+          </el-tab-pane>
+
+          <el-tab-pane label="进度" name="progress">
+            <div class="progress-summary">
+              <el-progress type="circle" :percentage="readingProgress.percentage" :width="100" />
+              <div class="progress-stats">
+                <p>已读: {{ readingProgress.readCount }} 页</p>
+                <p>阅读中: {{ readingProgress.readingCount }} 页</p>
+                <p>未读: {{ readingProgress.unreadCount }} 页</p>
+                <p>总阅读时间: {{ formatTime(readingProgress.totalTimeSeconds) }}</p>
+              </div>
+            </div>
+            <el-divider />
+            <div class="progress-bar-visual">
+              <div v-for="i in totalPages" :key="i" class="page-dot" :class="getPageStatus(i)" :title="`第${i}页: ${getPageStatusLabel(i)}`" @click="goToPage(i)"></div>
+            </div>
+            <div class="progress-legend">
+              <span class="legend-item"><span class="dot read"></span>已读</span>
+              <span class="legend-item"><span class="dot reading"></span>阅读中</span>
+              <span class="legend-item"><span class="dot unread"></span>未读</span>
+            </div>
+          </el-tab-pane>
+        </el-tabs>
       </el-aside>
     </el-container>
   </div>
@@ -92,12 +144,23 @@ const jumpPage = ref(1)
 const totalPages = ref(0)
 const notes = ref([])
 const newNote = ref('')
+const activeTab = ref('notes')
+
+const highlights = ref([])
+const selectedText = ref('')
+const selectedColor = ref('#FFEB3B')
+const highlightColors = ['#FFEB3B', '#81C784', '#64B5F6', '#FF8A65', '#CE93D8']
+
+const readingProgress = ref({ percentage: 0, readCount: 0, readingCount: 0, unreadCount: 0, totalTimeSeconds: 0, pages: [] })
+let sessionId = null
+let pagesReadInSession = 0
+let pageViewTimers = {}
+let sessionStartTime = null
 
 let pdfDoc = null
 const pageHeights = reactive([])
 const PAGE_GAP = 12
 const SCALE = 1.5
-const BUFFER_PAGES = 2
 const MAX_CACHED_CANVASES = 10
 
 const canvasRefs = {}
@@ -229,6 +292,7 @@ function onScroll() {
         scheduleRender(p.num)
       }
     })
+    trackReadingProgress()
   })
 }
 
@@ -262,15 +326,142 @@ function goToPage(pageNum) {
   container.scrollTop = accTop
 }
 
+function trackReadingProgress() {
+  const visiblePageNums = visiblePages.value.map(p => p.num)
+  for (const pageNum of visiblePageNums) {
+    if (!pageViewTimers[pageNum]) {
+      pageViewTimers[pageNum] = setTimeout(() => {
+        markPageAsReading(pageNum)
+      }, 3000)
+    }
+  }
+
+  for (const pageNum of Object.keys(pageViewTimers)) {
+    if (!visiblePageNums.includes(parseInt(pageNum))) {
+      clearTimeout(pageViewTimers[pageNum])
+      delete pageViewTimers[pageNum]
+    }
+  }
+}
+
+async function markPageAsReading(pageNum) {
+  const currentStatus = getPageStatus(pageNum)
+  if (currentStatus === 'read') return
+
+  await window.electronAPI.updateReadingProgress(paperId, pageNum, 'reading', 3)
+  pagesReadInSession++
+
+  const idx = readingProgress.value.pages.findIndex(p => p.page_number === pageNum)
+  if (idx >= 0) {
+    readingProgress.value.pages[idx].status = 'reading'
+  } else {
+    readingProgress.value.pages.push({ page_number: pageNum, status: 'reading' })
+  }
+  readingProgress.value.readingCount = readingProgress.value.pages.filter(p => p.status === 'reading').length
+  readingProgress.value.readCount = readingProgress.value.pages.filter(p => p.status === 'read').length
+  readingProgress.value.unreadCount = Math.max(0, totalPages.value - readingProgress.value.readCount - readingProgress.value.readingCount)
+  readingProgress.value.percentage = totalPages.value > 0 ? Math.round((readingProgress.value.readCount / totalPages.value) * 100) : 0
+}
+
+function getPageStatus(pageNum) {
+  const page = readingProgress.value.pages.find(p => p.page_number === pageNum)
+  return page ? page.status : 'unread'
+}
+
+function getPageStatusLabel(pageNum) {
+  const map = { read: '已读', reading: '阅读中', unread: '未读' }
+  return map[getPageStatus(pageNum)]
+}
+
+function formatTime(seconds) {
+  if (!seconds) return '0分'
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  if (h > 0) return `${h}时${m}分`
+  return `${m}分`
+}
+
 onMounted(async () => {
   await loadPaper()
   await loadNotes()
+  await loadHighlights()
+  await loadProgress()
+  await startReadingSession()
+
+  document.addEventListener('mouseup', handleTextSelection)
 })
 
-onUnmounted(() => {
+onUnmounted(async () => {
   if (pdfDoc) pdfDoc.destroy()
   if (scrollRAF) cancelAnimationFrame(scrollRAF)
+  for (const timer of Object.values(pageViewTimers)) clearTimeout(timer)
+
+  document.removeEventListener('mouseup', handleTextSelection)
+
+  if (sessionId) {
+    await window.electronAPI.endReadingSession(sessionId, pagesReadInSession)
+  }
 })
+
+async function startReadingSession() {
+  const result = await window.electronAPI.startReadingSession(paperId)
+  if (result.success) {
+    sessionId = result.sessionId
+    sessionStartTime = Date.now()
+  }
+}
+
+async function loadProgress() {
+  const result = await window.electronAPI.getReadingProgress(paperId)
+  if (result.success) {
+    readingProgress.value = result.progress
+  }
+}
+
+async function loadHighlights() {
+  const result = await window.electronAPI.listHighlights(paperId)
+  if (result.success) {
+    highlights.value = result.highlights
+  }
+}
+
+function handleTextSelection() {
+  const selection = window.getSelection()
+  if (selection && selection.toString().trim()) {
+    selectedText.value = selection.toString().trim()
+  } else {
+    selectedText.value = ''
+  }
+}
+
+async function addHighlight() {
+  if (!selectedText.value) return
+  const result = await window.electronAPI.saveHighlight({
+    paperId,
+    pageNumber: currentPage.value,
+    text: selectedText.value,
+    color: selectedColor.value
+  })
+  if (result.success) {
+    ElMessage.success('高亮已添加')
+    await loadHighlights()
+    selectedText.value = ''
+    window.getSelection().removeAllRanges()
+  }
+}
+
+async function deleteHighlight(id) {
+  await window.electronAPI.deleteHighlight(id)
+  await loadHighlights()
+}
+
+async function exportHighlights() {
+  const result = await window.electronAPI.exportHighlights(paperId)
+  if (result.success) {
+    await navigator.clipboard.writeText(result.markdown)
+    ElMessage.success('高亮笔记已复制到剪贴板')
+  }
+}
 
 async function loadPaper() {
   const result = await window.electronAPI.getPaper(paperId)
@@ -300,13 +491,11 @@ async function initPdf(base64Data) {
     pdfDoc = await pdfjsLib.getDocument({ data, disableAutoFetch: true, disableStream: false }).promise
     totalPages.value = pdfDoc.numPages
 
-    // 预计算所有页面高度（仅获取 viewport，不渲染）
     const defaultHeight = 800 * SCALE
     for (let i = 0; i < pdfDoc.numPages; i++) {
       pageHeights.push(defaultHeight)
     }
 
-    // 异步获取精确高度（前几页先算）
     const batchSize = 5
     for (let start = 0; start < pdfDoc.numPages; start += batchSize) {
       const end = Math.min(start + batchSize, pdfDoc.numPages)
@@ -408,6 +597,17 @@ function formatAuthors(authors) {
   align-items: center;
   justify-content: center;
 }
+.page-status-indicator {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.page-status-indicator.read { background: #67C23A; }
+.page-status-indicator.reading { background: #E6A23C; }
+.page-status-indicator.unread { background: transparent; }
 .pdf-canvas {
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
   background: #fff;
@@ -432,7 +632,7 @@ function formatAuthors(authors) {
   text-align: center;
   padding: 60px;
 }
-.notes-panel {
+.side-panel {
   border-left: 1px solid #ebeef5;
   padding: 16px;
   overflow-y: auto;
@@ -459,4 +659,74 @@ function formatAuthors(authors) {
   line-height: 1.6;
   white-space: pre-wrap;
 }
+.highlight-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.color-picker {
+  display: flex;
+  gap: 8px;
+}
+.color-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: border-color 0.2s;
+}
+.color-dot.active {
+  border-color: #303133;
+}
+.highlights-list { margin-top: 8px; }
+.highlight-item {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+.highlight-item:hover { background: #f5f7fa; }
+.hl-color-bar { width: 4px; border-radius: 2px; flex-shrink: 0; }
+.hl-content { flex: 1; min-width: 0; }
+.hl-text { font-size: 13px; line-height: 1.4; color: #303133; }
+.hl-meta { font-size: 11px; color: #909399; margin-top: 4px; display: flex; justify-content: space-between; }
+.hl-note { font-size: 12px; color: #606266; font-style: italic; margin-top: 4px; }
+.progress-summary {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 16px 0;
+}
+.progress-stats p { margin: 4px 0; font-size: 13px; color: #606266; }
+.progress-bar-visual {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 12px 0;
+}
+.page-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.page-dot.read { background: #67C23A; }
+.page-dot.reading { background: #E6A23C; }
+.page-dot.unread { background: #DCDFE6; }
+.progress-legend {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  color: #909399;
+  padding-top: 8px;
+}
+.legend-item { display: flex; align-items: center; gap: 4px; }
+.legend-item .dot { width: 8px; height: 8px; border-radius: 2px; }
+.dot.read { background: #67C23A; }
+.dot.reading { background: #E6A23C; }
+.dot.unread { background: #DCDFE6; }
 </style>

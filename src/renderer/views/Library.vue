@@ -50,6 +50,17 @@
           <el-button text size="small" @click="openTagPicker(row)">+</el-button>
         </template>
       </el-table-column>
+      <el-table-column label="阅读进度" width="120">
+        <template #default="{ row }">
+          <el-progress
+            v-if="row._progress > 0"
+            :percentage="row._progress"
+            :stroke-width="6"
+            :color="row._progress >= 100 ? '#67C23A' : '#409EFF'"
+          />
+          <span v-else class="unread-label">未读</span>
+        </template>
+      </el-table-column>
       <el-table-column label="操作" width="120" fixed="right">
         <template #default="{ row }">
           <el-button text size="small" @click="openPaper(row.id)">查看</el-button>
@@ -151,6 +162,12 @@ async function loadTagsForPapers() {
       paper._tags = res.paper.tags || []
     } else {
       paper._tags = []
+    }
+    const progressRes = await window.electronAPI.getReadingProgress(paper.id)
+    if (progressRes.success) {
+      paper._progress = progressRes.progress.percentage
+    } else {
+      paper._progress = 0
     }
   }
 }
@@ -282,5 +299,9 @@ async function handleDelete(id) {
 .error-msg {
   color: #F56C6C;
   font-size: 12px;
+}
+.unread-label {
+  font-size: 12px;
+  color: #909399;
 }
 </style>

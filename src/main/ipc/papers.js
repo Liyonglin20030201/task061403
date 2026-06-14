@@ -144,7 +144,7 @@ ipcMain.handle('papers:update', async (event, id, data) => {
   const values = []
 
   for (const [key, value] of Object.entries(data)) {
-    if (['title', 'authors', 'year', 'doi', 'abstract'].includes(key)) {
+    if (['title', 'authors', 'year', 'doi', 'abstract', 'journal', 'volume', 'issue', 'pages', 'publisher', 'url', 'citation_type'].includes(key)) {
       fields.push(`${key} = ?`)
       values.push(key === 'authors' ? JSON.stringify(value) : value)
     }

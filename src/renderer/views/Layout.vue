@@ -17,6 +17,22 @@
           <el-icon><Search /></el-icon>
           <span>全文搜索</span>
         </el-menu-item>
+        <el-menu-item index="/citation">
+          <el-icon><Link /></el-icon>
+          <span>引用管理</span>
+        </el-menu-item>
+        <el-menu-item index="/reading-stats">
+          <el-icon><DataLine /></el-icon>
+          <span>阅读统计</span>
+        </el-menu-item>
+        <el-menu-item index="/recommendations">
+          <el-icon><MagicStick /></el-icon>
+          <span>智能推荐</span>
+        </el-menu-item>
+        <el-menu-item index="/sync-settings">
+          <el-icon><Connection /></el-icon>
+          <span>同步设置</span>
+        </el-menu-item>
         <el-menu-item index="/recycle-bin">
           <el-icon><Delete /></el-icon>
           <span>回收站</span>
@@ -42,7 +58,7 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import { ElMessage } from 'element-plus'
-import { Document, PriceTag, Search, Delete, Clock } from '@element-plus/icons-vue'
+import { Document, PriceTag, Search, Delete, Clock, Link, DataLine, MagicStick, Connection } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()

@@ -33,6 +33,26 @@ const routes = [
         component: () => import('../views/Search.vue')
       },
       {
+        path: 'citation',
+        name: 'Citation',
+        component: () => import('../views/Citation.vue')
+      },
+      {
+        path: 'reading-stats',
+        name: 'ReadingStats',
+        component: () => import('../views/ReadingStats.vue')
+      },
+      {
+        path: 'recommendations',
+        name: 'Recommendations',
+        component: () => import('../views/Recommendations.vue')
+      },
+      {
+        path: 'sync-settings',
+        name: 'SyncSettings',
+        component: () => import('../views/SyncSettings.vue')
+      },
+      {
         path: 'recycle-bin',
         name: 'RecycleBin',
         component: () => import('../views/RecycleBin.vue')
