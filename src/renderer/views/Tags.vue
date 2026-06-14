@@ -7,14 +7,15 @@
 
     <el-tree
       :data="tags"
-      :props="{ label: 'name', children: 'children' }"
+      :props="treeProps"
       node-key="id"
       default-expand-all
     >
       <template #default="{ data }">
         <div class="tag-node">
-          <el-tag :color="data.color" effect="dark" size="small">{{ data.name }}</el-tag>
-          <span class="tag-count">{{ data.paper_count || 0 }} 篇</span>
+          <span class="tag-color-dot" :style="{ background: data.color }"></span>
+          <span class="tag-name">{{ data.name }}</span>
+          <span class="tag-count">{{ data.paper_count }} 篇</span>
           <el-button text size="small" type="danger" @click.stop="handleDelete(data.id)">删除</el-button>
         </div>
       </template>
@@ -30,6 +31,16 @@
         <el-form-item label="颜色">
           <el-color-picker v-model="newTag.color" />
         </el-form-item>
+        <el-form-item label="父标签">
+          <el-select v-model="newTag.parentId" placeholder="无（顶级标签）" clearable>
+            <el-option
+              v-for="t in flatTags"
+              :key="t.id"
+              :label="t.name"
+              :value="t.id"
+            />
+          </el-select>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="showCreate = false">取消</el-button>
@@ -44,8 +55,11 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 
 const tags = ref([])
+const flatTags = ref([])
 const showCreate = ref(false)
-const newTag = reactive({ name: '', color: '#409EFF' })
+const newTag = reactive({ name: '', color: '#409EFF', parentId: null })
+
+const treeProps = { label: 'name', children: 'children' }
 
 onMounted(loadTags)
 
@@ -53,6 +67,7 @@ async function loadTags() {
   const result = await window.electronAPI.listTags()
   if (result.success) {
     tags.value = result.tags
+    flatTags.value = result.flatTags
   }
 }
 
@@ -61,11 +76,16 @@ async function createTag() {
     ElMessage.warning('请输入标签名称')
     return
   }
-  const result = await window.electronAPI.createTag({ name: newTag.name, color: newTag.color })
+  const result = await window.electronAPI.createTag({
+    name: newTag.name,
+    color: newTag.color,
+    parentId: newTag.parentId
+  })
   if (result.success) {
     showCreate.value = false
     newTag.name = ''
     newTag.color = '#409EFF'
+    newTag.parentId = null
     await loadTags()
     ElMessage.success('标签创建成功')
   } else {
@@ -95,6 +115,16 @@ async function handleDelete(id) {
   align-items: center;
   gap: 8px;
   flex: 1;
+}
+.tag-color-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.tag-name {
+  font-size: 14px;
+  color: #303133;
 }
 .tag-count {
   font-size: 12px;

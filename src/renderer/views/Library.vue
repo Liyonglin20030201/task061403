@@ -35,8 +35,22 @@
         </template>
       </el-table-column>
       <el-table-column prop="year" label="年份" width="80" />
-      <el-table-column prop="created_at" label="导入时间" width="160" />
-      <el-table-column label="操作" width="150" fixed="right">
+      <el-table-column label="标签" width="200">
+        <template #default="{ row }">
+          <span v-if="row._tags && row._tags.length > 0">
+            <el-tag
+              v-for="t in row._tags"
+              :key="t.id"
+              size="small"
+              :style="{ background: t.color, color: '#fff', border: 'none', marginRight: '4px' }"
+              closable
+              @close="handleDetachTag(row.id, t.id)"
+            >{{ t.name }}</el-tag>
+          </span>
+          <el-button text size="small" @click="openTagPicker(row)">+</el-button>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="120" fixed="right">
         <template #default="{ row }">
           <el-button text size="small" @click="openPaper(row.id)">查看</el-button>
           <el-popconfirm title="确认删除？将移入回收站" @confirm="handleDelete(row.id)">
@@ -67,6 +81,26 @@
         <span v-if="!r.success" class="error-msg">{{ r.error }}</span>
       </div>
     </el-dialog>
+
+    <el-dialog v-model="tagPickerVisible" title="分配标签" width="360px">
+      <el-select
+        v-model="selectedTagId"
+        placeholder="选择标签"
+        filterable
+        style="width: 100%"
+      >
+        <el-option
+          v-for="t in allTags"
+          :key="t.id"
+          :label="t.name"
+          :value="t.id"
+        />
+      </el-select>
+      <template #footer>
+        <el-button @click="tagPickerVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleAttachTag">确定</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -82,6 +116,10 @@ const isDragging = ref(false)
 const quickSearch = ref('')
 const importDialogVisible = ref(false)
 const importResults = ref([])
+const tagPickerVisible = ref(false)
+const selectedTagId = ref(null)
+const currentPaperId = ref(null)
+const allTags = ref([])
 
 const filteredPapers = computed(() => {
   if (!quickSearch.value) return paperStore.papers
@@ -93,9 +131,29 @@ const filteredPapers = computed(() => {
   )
 })
 
-onMounted(() => {
-  paperStore.fetchPapers()
+onMounted(async () => {
+  await paperStore.fetchPapers()
+  await loadTagsForPapers()
+  await loadAllTags()
 })
+
+async function loadAllTags() {
+  const result = await window.electronAPI.listTags()
+  if (result.success) {
+    allTags.value = result.flatTags
+  }
+}
+
+async function loadTagsForPapers() {
+  for (const paper of paperStore.papers) {
+    const res = await window.electronAPI.getPaper(paper.id)
+    if (res.success) {
+      paper._tags = res.paper.tags || []
+    } else {
+      paper._tags = []
+    }
+  }
+}
 
 function formatAuthors(authors) {
   if (!authors) return '-'
@@ -111,10 +169,39 @@ function openPaper(id) {
   router.push(`/paper/${id}`)
 }
 
+function openTagPicker(row) {
+  currentPaperId.value = row.id
+  selectedTagId.value = null
+  tagPickerVisible.value = true
+}
+
+async function handleAttachTag() {
+  if (!selectedTagId.value) {
+    ElMessage.warning('请选择标签')
+    return
+  }
+  const result = await window.electronAPI.attachTag(currentPaperId.value, selectedTagId.value)
+  if (result.success) {
+    tagPickerVisible.value = false
+    await paperStore.fetchPapers()
+    await loadTagsForPapers()
+    ElMessage.success('标签已分配')
+  } else {
+    ElMessage.error(result.error)
+  }
+}
+
+async function handleDetachTag(paperId, tagId) {
+  const result = await window.electronAPI.detachTag(paperId, tagId)
+  if (result.success) {
+    await paperStore.fetchPapers()
+    await loadTagsForPapers()
+  } else {
+    ElMessage.error(result.error)
+  }
+}
+
 async function handleImport() {
-  const { dialog } = require('@electron/remote') || {}
-  // In Electron, use IPC to trigger native dialog
-  // For now, fallback to file input
   const input = document.createElement('input')
   input.type = 'file'
   input.accept = '.pdf'
@@ -127,6 +214,7 @@ async function handleImport() {
     if (result.success) {
       importResults.value = result.results
       importDialogVisible.value = true
+      await loadTagsForPapers()
     }
   }
   input.click()
@@ -144,6 +232,7 @@ async function handleDrop(e) {
   if (result.success) {
     importResults.value = result.results
     importDialogVisible.value = true
+    await loadTagsForPapers()
   }
 }
 

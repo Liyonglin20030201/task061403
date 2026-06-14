@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Tags
   createTag: (data) => ipcRenderer.invoke('tags:create', data),
   listTags: () => ipcRenderer.invoke('tags:list'),
+  updateTag: (id, data) => ipcRenderer.invoke('tags:update', id, data),
   attachTag: (paperId, tagId) => ipcRenderer.invoke('tags:attach', paperId, tagId),
   detachTag: (paperId, tagId) => ipcRenderer.invoke('tags:detach', paperId, tagId),
   deleteTag: (id) => ipcRenderer.invoke('tags:delete', id),
@@ -35,6 +36,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   restoreBackup: (backupId) => ipcRenderer.invoke('sync:restore', backupId),
   listBackups: () => ipcRenderer.invoke('sync:list-backups'),
   getSyncLog: (options) => ipcRenderer.invoke('sync:log', options),
+  listConflicts: () => ipcRenderer.invoke('sync:list-conflicts'),
+  resolveConflict: (logIds, resolution) => ipcRenderer.invoke('sync:resolve-conflict', logIds, resolution),
 
   // Recycle Bin
   listRecycled: () => ipcRenderer.invoke('recycle:list'),

@@ -47,16 +47,17 @@ ipcMain.handle('papers:import', async (event, filePaths) => {
       const destPath = path.join(storagePath, destName)
       fs.copyFileSync(filePath, destPath)
 
-      let metadata = { title: null, authors: null, year: null, pageCount: null, fullText: '' }
+      let metadata = { title: null, authors: null, year: null, pageCount: 0, fullText: '' }
       let parseStatus = 'pending'
       let parseError = null
 
-      try {
-        metadata = await pdfParser.parse(filePath)
-        parseStatus = 'success'
-      } catch (err) {
+      // parse() 内部已做超时保护和全量 catch，始终返回结果对象不抛异常
+      metadata = await pdfParser.parse(filePath)
+      if (metadata.parseError) {
         parseStatus = 'failed'
-        parseError = err.message
+        parseError = metadata.parseError
+      } else {
+        parseStatus = 'success'
       }
 
       const result = conn.prepare(`
